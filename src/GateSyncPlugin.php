@@ -8,6 +8,7 @@ use Filament\Contracts\Plugin;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Panel;
+use Illuminate\Support\Facades\Artisan;
 use Throwable;
 use ZiadAbdelati\GateSync\Services\GateSyncService;
 
@@ -55,8 +56,19 @@ class GateSyncPlugin implements HasPluginSettings, Plugin
             'GATESYNC_CONFIG_PATH' => $data['config_path'],
         ]);
 
+        // Drop any cached config (bootstrap/cache/config.php) so that LATER
+        // requests — e.g. the model-event syncs fired when a subdomain is added
+        // or edited in the client panel — read the new values from .env instead
+        // of a stale cache. Without this, only this request (which gets the
+        // runtime override below) would use the correct path.
+        try {
+            Artisan::call('config:clear');
+        } catch (Throwable $e) {
+            report($e);
+        }
+
         // Apply at runtime so the immediate resync below uses the new values
-        // (the .env write is not reflected in cached config until next boot).
+        // (the .env write is not reflected in this request's config otherwise).
         config([
             'gatesync.domain_suffix' => $data['domain_suffix'],
             'gatesync.config_path' => $data['config_path'],
