@@ -37,6 +37,7 @@ class GateSubdomain extends Model
         try {
             app(GateSyncService::class)->syncAll();
         } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('[gate-sync] sync failed: ' . $e->getMessage());
             report($e);
         }
     }

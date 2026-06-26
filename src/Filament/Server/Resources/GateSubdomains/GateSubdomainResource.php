@@ -21,6 +21,9 @@ class GateSubdomainResource extends Resource
 
     protected static string|\BackedEnum|null $navigationIcon = 'tabler-route';
 
+    // Place the nav item just above "Settings" (sort 11) in the server panel.
+    protected static ?int $navigationSort = 10;
+
     public static function canAccess(): bool
     {
         /** @var Server|null $server */

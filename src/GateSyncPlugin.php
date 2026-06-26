@@ -63,7 +63,7 @@ class GateSyncPlugin implements HasPluginSettings, Plugin
         ]);
 
         try {
-            app(GateSyncService::class)->syncAll();
+            $summary = app(GateSyncService::class)->syncAll();
         } catch (Throwable $e) {
             Notification::make()
                 ->title(trans('gate-sync::strings.notifications.write_failed'))
@@ -77,6 +77,10 @@ class GateSyncPlugin implements HasPluginSettings, Plugin
 
         Notification::make()
             ->title(trans('gate-sync::strings.notifications.settings_saved'))
+            ->body(trans('gate-sync::strings.notifications.synced_body', [
+                'routes' => $summary['routes'],
+                'path' => $summary['path'],
+            ]))
             ->success()
             ->send();
     }

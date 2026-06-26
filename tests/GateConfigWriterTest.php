@@ -84,6 +84,12 @@ class GateConfigWriterTest extends TestCase
         (new GateConfigWriter())->write('/no/such/dir/config.yml', []);
     }
 
+    public function test_throws_when_path_empty(): void
+    {
+        $this->expectException(RuntimeException::class);
+        (new GateConfigWriter())->write('', []);
+    }
+
     public function test_leaves_no_tmp_file_behind(): void
     {
         (new GateConfigWriter())->write($this->path, []);

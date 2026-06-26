@@ -15,6 +15,10 @@ class GateConfigWriter
      */
     public function write(string $path, array $routes): void
     {
+        if (trim($path) === '') {
+            throw new RuntimeException('Gate config path is not configured — set it in the plugin settings.');
+        }
+
         $dir = dirname($path);
 
         if (!is_dir($dir)) {

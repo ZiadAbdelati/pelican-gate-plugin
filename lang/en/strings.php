@@ -10,6 +10,7 @@ return [
     'config_path_help' => 'Absolute path to Gate\'s config.yml as seen by the panel container, e.g. /var/lib/gate/config.yml.',
     'notifications' => [
         'settings_saved' => 'Settings saved and Gate config synced',
+        'synced_body' => 'Wrote :routes route(s) to :path',
         'write_failed' => 'Failed to write Gate config',
     ],
 ];
