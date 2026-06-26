@@ -62,14 +62,28 @@ e.g. `survival.mc.example.com → 10.0.0.10:25568`.
 If/when listed on the Hub, install it from **Admin → Plugins** with one click,
 then run migrations if prompted.
 
-### Manual
+### Manual (the folder MUST be named `gate-sync`)
 
-1. Copy this plugin into your panel so the path is `<panel>/plugins/gate-sync`
-   (the folder name **must** be `gate-sync`, matching the plugin id).
-2. The panel installs the declared composer dependency (`symfony/yaml`) and
-   auto-discovers the plugin. Run migrations:
+> ⚠️ Pelican requires the plugin folder to be named exactly `gate-sync` — the
+> `id` in `plugin.json`. **Do not** install by pointing the panel at the raw
+> GitHub repo/branch URL: GitHub's archive extracts to a folder named
+> `<repo>-<branch>` (e.g. `pelican-gate-plugin-gate-sync-plugin`), which the
+> panel rejects with *"Plugin id mismatch for folder name"*. Clone into a
+> correctly-named folder instead.
+
+1. On the panel host, clone this branch into a folder named `gate-sync`:
    ```bash
-   php artisan migrate
+   cd /var/www/pelican/plugins   # your panel's plugins dir
+   git clone -b gate-sync-plugin \
+     https://github.com/ZiadAbdelati/pelican-gate-plugin.git gate-sync
+   ```
+   Running the panel in Docker? Clone into the host path that is mounted to the
+   container's `plugins/` directory, then run the next step with
+   `docker compose exec <panel-service> ...`.
+2. Install the plugin — this pulls the `symfony/yaml` dependency and runs the
+   migration:
+   ```bash
+   php artisan p:plugin:install   # select "gate-sync"
    ```
 3. Mount Gate's config directory into the **panel** container, read-write, so
    the plugin can write `config.yml`. Example (panel compose service):
