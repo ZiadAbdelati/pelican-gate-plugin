@@ -1,0 +1,15 @@
+{
+    "id": "gate-sync",
+    "name": "Gate Sync",
+    "author": "Ziad Abdelati",
+    "version": "1.0.0",
+    "description": "Maps a per-server subdomain to a Minekube Gate Lite route and keeps Gate's config.yml in sync.",
+    "category": "plugin",
+    "namespace": "ZiadAbdelati\\GateSync",
+    "class": "GateSyncPlugin",
+    "panels": ["admin", "server"],
+    "panel_version": null,
+    "composer_packages": {
+        "symfony/yaml": "^7.0"
+    }
+}

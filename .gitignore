@@ -1,0 +1,7 @@
+/vendor/
+/node_modules/
+*.tmp
+.DS_Store
+composer.phar
+composer-setup.php
+.phpunit.result.cache

@@ -1,0 +1,16 @@
+# Vanilla Gate, no custom image. The Pelican plugin writes config.yml to the
+# shared volume; Gate hot-reloads it. The panel container must mount the same
+# host path (here /var/lib/gate) read-write so the plugin can write config.yml.
+services:
+  gate:
+    image: ghcr.io/minekube/gate:latest
+    command: ["--config", "/data/config.yml"]
+    ports:
+      - "25565:25565"   # Minecraft
+    volumes:
+      - /var/lib/gate:/data
+    networks: [ apps ]
+
+networks:
+  apps:
+    external: true
