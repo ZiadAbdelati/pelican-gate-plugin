@@ -25,8 +25,12 @@ class GateSyncService
 
         $routes = [];
 
+        // withoutGlobalScopes is defensive: this sync must always see EVERY
+        // server's subdomain (and load each server's allocation) regardless of
+        // the panel/tenant context the trigger fired in.
         $subdomains = GateSubdomain::query()
-            ->with('server.allocation')
+            ->withoutGlobalScopes()
+            ->with(['server' => fn ($query) => $query->withoutGlobalScopes()->with('allocation')])
             ->get();
 
         foreach ($subdomains as $subdomain) {
@@ -41,7 +45,18 @@ class GateSyncService
 
             if ($route !== null) {
                 $routes[] = $route;
+
+                continue;
             }
+
+            Log::warning('[gate-sync] skipped subdomain — no usable route', [
+                'id' => $subdomain->id,
+                'server_id' => $subdomain->server_id,
+                'name' => $subdomain->name,
+                'server_loaded' => $subdomain->server !== null,
+                'ip' => $allocation?->ip,
+                'port' => $allocation?->port,
+            ]);
         }
 
         $this->writer->write($path, $routes);
@@ -52,7 +67,7 @@ class GateSyncService
             'routes' => count($routes),
         ];
 
-        Log::info('[gate-sync] wrote Gate config', $summary);
+        Log::info('[gate-sync] wrote Gate config', $summary + ['hosts' => array_column($routes, 'host')]);
 
         return $summary;
     }
