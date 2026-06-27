@@ -49,13 +49,19 @@ services:
             # replace the two lines below with an in-place copy:
             #   cp /ceph/config.yml /local/config.yml
             if cp /ceph/config.yml /local/.config.yml.tmp && mv /local/.config.yml.tmp /local/config.yml; then
-              echo "[relay] $(date -u +%FT%TZ) synced config to node-local volume"
+              # NOTE: $$ (not $) — compose/Portainer eats a single $ as variable
+              # interpolation, so $$ is needed to pass a literal $ to the shell.
+              echo "[relay] $$(date -u +%FT%TZ) synced config to node-local volume"
             fi
           fi
           sleep 5
         done
     volumes:
-      # CephFS source the Pelican plugin writes to (read-only here).
+      # CephFS source the Pelican plugin ACTUALLY writes to (read-only here).
+      # This host path MUST be the same dir the panel mounts as the plugin's
+      # `Gate config path`. If the panel mounts e.g. .../gate2 while this says
+      # .../gate, the relay watches a file that never changes and only ever
+      # copies once at startup.
       - /mnt/shared/gate:/ceph:ro
       # Same node-local volume Gate reads from (read-write here).
       - gate-config-local:/local
