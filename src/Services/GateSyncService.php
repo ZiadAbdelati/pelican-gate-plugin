@@ -2,8 +2,8 @@
 
 namespace ZiadAbdelati\GateSync\Services;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use ZiadAbdelati\GateSync\Models\GateSubdomain;
 use ZiadAbdelati\GateSync\Support\GateConfigWriter;
 use ZiadAbdelati\GateSync\Support\GateRoute;
 
@@ -15,6 +15,13 @@ class GateSyncService
      * Regenerate the entire Gate Lite routes block from all stored subdomains
      * and write it to config.yml. Idempotent — safe to call from any trigger.
      *
+     * Reads the primary allocation straight from the query builder
+     * (gate_subdomains -> servers -> allocations via servers.allocation_id).
+     * Going through the Eloquent `server.allocation` relationship returns a
+     * null allocation for any server that is NOT the current Filament tenant,
+     * which silently dropped every other server's route. The query builder is
+     * immune to model global scopes and the panel's tenant context.
+     *
      * @return array{path: string, subdomains: int, routes: int} a summary of
      *         what was written, for notifications and logging.
      */
@@ -23,24 +30,20 @@ class GateSyncService
         $suffix = (string) config('gate-sync.domain_suffix');
         $path = (string) config('gate-sync.config_path');
 
+        $rows = DB::table('gate_subdomains')
+            ->join('servers', 'servers.id', '=', 'gate_subdomains.server_id')
+            ->leftJoin('allocations', 'allocations.id', '=', 'servers.allocation_id')
+            ->orderBy('gate_subdomains.id')
+            ->get(['gate_subdomains.name', 'allocations.ip', 'allocations.port']);
+
         $routes = [];
 
-        // withoutGlobalScopes is defensive: this sync must always see EVERY
-        // server's subdomain (and load each server's allocation) regardless of
-        // the panel/tenant context the trigger fired in.
-        $subdomains = GateSubdomain::query()
-            ->withoutGlobalScopes()
-            ->with(['server' => fn ($query) => $query->withoutGlobalScopes()->with('allocation')])
-            ->get();
-
-        foreach ($subdomains as $subdomain) {
-            $allocation = $subdomain->server?->allocation;
-
+        foreach ($rows as $row) {
             $route = GateRoute::build(
-                $subdomain->name,
+                (string) $row->name,
                 $suffix,
-                $allocation?->ip,
-                $allocation?->port !== null ? (int) $allocation->port : null,
+                $row->ip,
+                $row->port !== null ? (int) $row->port : null,
             );
 
             if ($route !== null) {
@@ -50,12 +53,9 @@ class GateSyncService
             }
 
             Log::warning('[gate-sync] skipped subdomain — no usable route', [
-                'id' => $subdomain->id,
-                'server_id' => $subdomain->server_id,
-                'name' => $subdomain->name,
-                'server_loaded' => $subdomain->server !== null,
-                'ip' => $allocation?->ip,
-                'port' => $allocation?->port,
+                'name' => $row->name,
+                'ip' => $row->ip,
+                'port' => $row->port,
             ]);
         }
 
@@ -63,7 +63,7 @@ class GateSyncService
 
         $summary = [
             'path' => $path,
-            'subdomains' => $subdomains->count(),
+            'subdomains' => $rows->count(),
             'routes' => count($routes),
         ];
 
