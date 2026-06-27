@@ -27,30 +27,43 @@ class GateSyncPluginProvider extends ServiceProvider
             fn (Server $server) => $server->hasMany(GateSubdomain::class, 'server_id', 'id'),
         );
 
-        // Re-sync when a server's allocation changes IP/port.
+        // Re-sync when an allocation tied to a server is saved (e.g. its IP/port
+        // changes, or it is (un)assigned to a server).
         Allocation::saved(function (Allocation $allocation) {
-            // Memoized: the table either exists for the whole worker lifetime
-            // or it doesn't. Avoids a SHOW TABLES query on every allocation save.
-            static $tableExists = null;
-            $tableExists ??= Schema::hasTable('gate_subdomains');
-
-            if (!$tableExists) {
-                return;
-            }
-
-            if ($allocation->server_id === null) {
-                return;
-            }
-
-            if (!GateSubdomain::where('server_id', $allocation->server_id)->exists()) {
-                return;
-            }
-
-            try {
-                app(GateSyncService::class)->syncAll();
-            } catch (Throwable $e) {
-                report($e);
+            if ($allocation->server_id !== null) {
+                $this->resyncForServer($allocation->server_id);
             }
         });
+
+        // Re-sync when a server's PRIMARY allocation changes. Switching the
+        // primary writes servers.allocation_id (a Server update), NOT an
+        // Allocation save, so it would otherwise be missed.
+        Server::saved(function (Server $server) {
+            if ($server->wasChanged('allocation_id')) {
+                $this->resyncForServer($server->id);
+            }
+        });
+    }
+
+    private function resyncForServer(int $serverId): void
+    {
+        // Memoized: the table either exists for the whole worker lifetime or it
+        // doesn't. Avoids a SHOW TABLES query on every server/allocation save.
+        static $tableExists = null;
+        $tableExists ??= Schema::hasTable('gate_subdomains');
+
+        if (!$tableExists) {
+            return;
+        }
+
+        if (!GateSubdomain::where('server_id', $serverId)->exists()) {
+            return;
+        }
+
+        try {
+            app(GateSyncService::class)->syncAll();
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 }
