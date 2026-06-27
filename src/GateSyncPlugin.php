@@ -39,13 +39,13 @@ class GateSyncPlugin implements HasPluginSettings, Plugin
                 ->helperText(trans('gate-sync::strings.domain_suffix_help'))
                 ->placeholder('.mc.example.com')
                 ->required()
-                ->default(fn () => config('gatesync.domain_suffix')),
+                ->default(fn () => config('gate-sync.domain_suffix')),
             TextInput::make('config_path')
                 ->label(trans('gate-sync::strings.config_path'))
                 ->helperText(trans('gate-sync::strings.config_path_help'))
                 ->placeholder('/data/config.yml')
                 ->required()
-                ->default(fn () => config('gatesync.config_path')),
+                ->default(fn () => config('gate-sync.config_path')),
         ];
     }
 
@@ -70,8 +70,8 @@ class GateSyncPlugin implements HasPluginSettings, Plugin
         // Apply at runtime so the immediate resync below uses the new values
         // (the .env write is not reflected in this request's config otherwise).
         config([
-            'gatesync.domain_suffix' => $data['domain_suffix'],
-            'gatesync.config_path' => $data['config_path'],
+            'gate-sync.domain_suffix' => $data['domain_suffix'],
+            'gate-sync.config_path' => $data['config_path'],
         ]);
 
         try {

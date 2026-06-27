@@ -26,7 +26,7 @@ class GateSubdomainRelationManager extends RelationManager
                 ->required()
                 ->regex('/^[a-z0-9]+$/')
                 ->helperText(trans('gate-sync::strings.subdomain_help'))
-                ->suffix(fn () => config('gatesync.domain_suffix'))
+                ->suffix(fn () => config('gate-sync.domain_suffix'))
                 ->unique(ignoreRecord: true)
                 ->columnSpanFull(),
         ]);

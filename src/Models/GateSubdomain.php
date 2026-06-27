@@ -49,6 +49,6 @@ class GateSubdomain extends Model
 
     public function getFqdnAttribute(): string
     {
-        return $this->name . config('gatesync.domain_suffix');
+        return $this->name . config('gate-sync.domain_suffix');
     }
 }

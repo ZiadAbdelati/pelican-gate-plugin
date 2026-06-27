@@ -20,8 +20,8 @@ class GateSyncService
      */
     public function syncAll(): array
     {
-        $suffix = (string) config('gatesync.domain_suffix');
-        $path = (string) config('gatesync.config_path');
+        $suffix = (string) config('gate-sync.domain_suffix');
+        $path = (string) config('gate-sync.config_path');
 
         $routes = [];
 
