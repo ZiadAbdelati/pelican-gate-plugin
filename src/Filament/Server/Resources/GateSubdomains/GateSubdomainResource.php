@@ -10,6 +10,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\IconPosition;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use ZiadAbdelati\GateSync\Filament\Server\Resources\GateSubdomains\Pages\ListGateSubdomains;
@@ -67,8 +68,14 @@ class GateSubdomainResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('name')
-                    ->label(trans('gate-sync::strings.subdomain'))
-                    ->state(fn (GateSubdomain $record) => $record->fqdn),
+                    ->label(trans('gate-sync::strings.connect_address'))
+                    ->state(fn (GateSubdomain $record) => $record->fqdn)
+                    ->weight(\Filament\Support\Enums\FontWeight::SemiBold)
+                    ->icon('tabler-copy')
+                    ->iconPosition(IconPosition::After)
+                    ->copyable()
+                    ->copyMessage(trans('gate-sync::strings.copied'))
+                    ->tooltip(trans('gate-sync::strings.copy_tooltip')),
             ])
             ->recordActions([
                 EditAction::make(),

@@ -1,0 +1,75 @@
+# Gate + config relay for Docker Swarm on CephFS (or any cross-node shared FS).
+#
+# WHY THIS EXISTS
+# Gate hot-reloads config.yml by watching the file (inotify). CephFS does NOT
+# deliver inotify events for writes made on OTHER nodes, so when the Pelican
+# plugin writes the config from the panel's node, Gate (on some other node)
+# never notices. The relay bridges that gap:
+#
+#   plugin --writes--> CephFS config.yml
+#       relay (one per node) --polls CephFS, copies on change--> node-local volume
+#           Gate --watches the node-local file--> local inotify fires --> reload
+#
+# Because the relay's copy is a LOCAL write on Gate's node, inotify works.
+# Nothing custom is built: Gate uses its official image; the relay is stock
+# alpine running an inline script. No Gate restarts.
+#
+# Deploy:  docker stack deploy -c swarm-gate-relay.yml gate
+
+services:
+  gate:
+    image: ghcr.io/minekube/gate:latest
+    command: ["--config", "/data/config.yml"]
+    ports:
+      # MUST equal the `bind` port in your config.yml (e.g. 0.0.0.0:25565).
+      # This is the port players / your upstream connect to.
+      - "25565:25565"
+    volumes:
+      # Node-local copy maintained by the relay; Gate watches THIS file.
+      - gate-config-local:/data
+    deploy:
+      replicas: 1
+      # If Gate happens to start before the relay's first copy, it retries
+      # until /data/config.yml exists.
+      restart_policy:
+        condition: any
+        delay: 5s
+    networks: [ apps ]
+
+  gate-config-relay:
+    image: alpine:3.20
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        echo "[relay] starting: CephFS /ceph -> node-local /local"
+        while true; do
+          if [ -f /ceph/config.yml ] && ! cmp -s /ceph/config.yml /local/config.yml 2>/dev/null; then
+            # Atomic: write a temp file, then rename into place so Gate never
+            # reads a half-written file. If Gate does NOT reload on the rename,
+            # replace the two lines below with an in-place copy:
+            #   cp /ceph/config.yml /local/config.yml
+            if cp /ceph/config.yml /local/.config.yml.tmp && mv /local/.config.yml.tmp /local/config.yml; then
+              echo "[relay] $(date -u +%FT%TZ) synced config to node-local volume"
+            fi
+          fi
+          sleep 5
+        done
+    volumes:
+      # CephFS source the Pelican plugin writes to (read-only here).
+      - /mnt/shared/gate:/ceph:ro
+      # Same node-local volume Gate reads from (read-write here).
+      - gate-config-local:/local
+    deploy:
+      # One relay per node, so wherever Gate is scheduled its node-local copy
+      # is kept fresh.
+      mode: global
+
+volumes:
+  # 'local' driver => a SEPARATE per-node volume on each node (that's the point:
+  # each node's Gate reads a file written locally by that node's relay).
+  gate-config-local:
+    driver: local
+
+networks:
+  apps:
+    external: true

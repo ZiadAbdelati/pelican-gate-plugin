@@ -55,6 +55,15 @@ e.g. `survival.mc.example.com → 10.0.0.10:25568`.
 - A filesystem path to Gate's `config.yml` that **the panel container can write
   to** — i.e. mount Gate's config directory into the panel container too.
 
+> **Networked / multi-node storage (Docker Swarm + CephFS/NFS):** Gate's
+> hot-reload uses file-watching (inotify), which is **not** delivered across
+> nodes on CephFS/NFS — a write from the panel's node won't wake Gate on
+> another node. Gate also has no reload API or signal (file-watch only). The
+> fix is a tiny stock-image "relay" (one per node) that copies the shared
+> config to a node-local file Gate watches, so the change becomes a local
+> inotify event. No custom image, no Gate restarts. See
+> `examples/swarm-gate-relay.yml`.
+
 ## Installation
 
 ### Via the Pelican Hub (recommended)
