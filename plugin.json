@@ -2,14 +2,14 @@
     "id": "gate-sync",
     "name": "Gate Sync",
     "author": "Ziad Abdelati",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "description": "Maps a per-server subdomain to a Minekube Gate Lite route and keeps Gate's config.yml in sync.",
     "category": "plugin",
+    "url": "https://github.com/ZiadAbdelati/pelican-gate-plugin",
+    "update_url": "https://raw.githubusercontent.com/ZiadAbdelati/pelican-gate-plugin/main/update.json",
     "namespace": "ZiadAbdelati\\GateSync",
     "class": "GateSyncPlugin",
     "panels": ["admin", "server"],
     "panel_version": null,
-    "composer_packages": {
-        "symfony/yaml": "^7.0"
-    }
+    "composer_packages": null
 }

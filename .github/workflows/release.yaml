@@ -1,0 +1,40 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check the tag, plugin.json and update.json agree
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          PLUGIN_VERSION="$(jq -r '.version' plugin.json)"
+          UPDATE_VERSION="$(jq -r '."*".version' update.json)"
+
+          if [ "$TAG" != "$PLUGIN_VERSION" ] || [ "$TAG" != "$UPDATE_VERSION" ]; then
+            echo "Version mismatch: tag=$TAG plugin.json=$PLUGIN_VERSION update.json=$UPDATE_VERSION" >&2
+            exit 1
+          fi
+
+      # The panel names the installed directory after the zip file, and that
+      # name has to match the plugin id. See
+      # PluginService::downloadPluginFromFile().
+      - name: Build gate-sync.zip
+        run: |
+          mkdir -p dist
+          zip -rq dist/gate-sync.zip . \
+            -x '.git/*' '.github/*' 'dist/*' 'update.json' 'tests/*' 'docs/*' 'phpunit.xml'
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/gate-sync.zip --generate-notes
