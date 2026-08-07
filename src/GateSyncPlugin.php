@@ -31,6 +31,20 @@ class GateSyncPlugin implements HasPluginSettings, Plugin
 
     public function boot(Panel $panel): void {}
 
+    /**
+     * Prefills the settings form with the values currently in use. Required by
+     * HasPluginSettings as of Panel v1.0.0-beta36 (pelican-dev/panel#2453).
+     *
+     * @return array<string, mixed>
+     */
+    public function getSettingsFormData(): array
+    {
+        return [
+            'domain_suffix' => config('gate-sync.domain_suffix'),
+            'config_path' => config('gate-sync.config_path'),
+        ];
+    }
+
     public function getSettingsForm(): array
     {
         return [
