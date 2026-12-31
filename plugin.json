@@ -10,6 +10,7 @@
     "namespace": "ZiadAbdelati\\GateSync",
     "class": "GateSyncPlugin",
     "panels": ["admin", "server"],
+    "api_version": 1,
     "panel_version": null,
     "composer_packages": null
 }
