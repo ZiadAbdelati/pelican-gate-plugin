@@ -38,4 +38,35 @@ class GateRouteTest extends TestCase
         $route = GateRoute::build('  lobby ', '.mc.example.com', '10.0.0.11', 25571);
         $this->assertSame('lobby.mc.example.com', $route['host']);
     }
+
+    public function test_brackets_ipv6_backend(): void
+    {
+        $route = GateRoute::build('survival', '.mc.example.com', 'fd00::10', 25565);
+
+        $this->assertSame([
+            'host' => 'survival.mc.example.com',
+            'backend' => '[fd00::10]:25565',
+        ], $route);
+    }
+
+    public function test_does_not_double_bracket_ipv6_backend(): void
+    {
+        $route = GateRoute::build('survival', '.mc.example.com', '[fd00::10]', 25565);
+
+        $this->assertSame('[fd00::10]:25565', $route['backend']);
+    }
+
+    public function test_normalizes_suffix_without_leading_dot(): void
+    {
+        $route = GateRoute::build('survival', 'mc.example.com', '10.0.0.10', 25568);
+
+        $this->assertSame('survival.mc.example.com', $route['host']);
+    }
+
+    public function test_returns_null_for_blank_or_dot_only_suffix(): void
+    {
+        $this->assertNull(GateRoute::build('survival', '', '10.0.0.10', 25568));
+        $this->assertNull(GateRoute::build('survival', '   ', '10.0.0.10', 25568));
+        $this->assertNull(GateRoute::build('survival', '.', '10.0.0.10', 25568));
+    }
 }

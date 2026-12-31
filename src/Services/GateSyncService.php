@@ -28,47 +28,49 @@ class GateSyncService
     public function syncAll(): array
     {
         $suffix = (string) config('gate-sync.domain_suffix');
-        $path = (string) config('gate-sync.config_path');
+        $path = trim((string) config('gate-sync.config_path'));
 
-        $rows = DB::table('gate_subdomains')
-            ->join('servers', 'servers.id', '=', 'gate_subdomains.server_id')
-            ->leftJoin('allocations', 'allocations.id', '=', 'servers.allocation_id')
-            ->orderBy('gate_subdomains.id')
-            ->get(['gate_subdomains.name', 'allocations.ip', 'allocations.port']);
+        return $this->writer->withLock($path, function () use ($suffix, $path): array {
+            $rows = DB::table('gate_subdomains')
+                ->join('servers', 'servers.id', '=', 'gate_subdomains.server_id')
+                ->leftJoin('allocations', 'allocations.id', '=', 'servers.allocation_id')
+                ->orderBy('gate_subdomains.id')
+                ->get(['gate_subdomains.name', 'allocations.ip', 'allocations.port']);
 
-        $routes = [];
+            $routes = [];
 
-        foreach ($rows as $row) {
-            $route = GateRoute::build(
-                (string) $row->name,
-                $suffix,
-                $row->ip,
-                $row->port !== null ? (int) $row->port : null,
-            );
+            foreach ($rows as $row) {
+                $route = GateRoute::build(
+                    (string) $row->name,
+                    $suffix,
+                    $row->ip,
+                    $row->port !== null ? (int) $row->port : null,
+                );
 
-            if ($route !== null) {
-                $routes[] = $route;
+                if ($route !== null) {
+                    $routes[] = $route;
 
-                continue;
+                    continue;
+                }
+
+                Log::warning('[gate-sync] skipped subdomain — no usable route', [
+                    'name' => $row->name,
+                    'ip' => $row->ip,
+                    'port' => $row->port,
+                ]);
             }
 
-            Log::warning('[gate-sync] skipped subdomain — no usable route', [
-                'name' => $row->name,
-                'ip' => $row->ip,
-                'port' => $row->port,
-            ]);
-        }
+            $this->writer->write($path, $routes);
 
-        $this->writer->write($path, $routes);
+            $summary = [
+                'path' => $path,
+                'subdomains' => $rows->count(),
+                'routes' => count($routes),
+            ];
 
-        $summary = [
-            'path' => $path,
-            'subdomains' => $rows->count(),
-            'routes' => count($routes),
-        ];
+            Log::info('[gate-sync] wrote Gate config', $summary + ['hosts' => array_column($routes, 'host')]);
 
-        Log::info('[gate-sync] wrote Gate config', $summary + ['hosts' => array_column($routes, 'host')]);
-
-        return $summary;
+            return $summary;
+        });
     }
 }

@@ -13,6 +13,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\IconPosition;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use ZiadAbdelati\GateSync\Filament\Server\Resources\GateSubdomains\Pages\ListGateSubdomains;
 use ZiadAbdelati\GateSync\Models\GateSubdomain;
 
@@ -30,13 +31,61 @@ class GateSubdomainResource extends Resource
         /** @var Server|null $server */
         $server = Filament::getTenant();
 
-        if ($server === null) {
+        if ($server === null || !parent::canAccess()) {
             return false;
         }
 
-        return parent::canAccess()
-            && $server->allocation
-            && !in_array($server->allocation->ip, ['0.0.0.0', '::']);
+        $user = Filament::auth()->user();
+
+        if (
+            $user === null
+            || (!$user->can('allocation.read', $server) && !$user->can('allocation.update', $server))
+        ) {
+            return false;
+        }
+
+        // Allow access when the server has a routable allocation, OR when a
+        // subdomain already exists so owners can still view/remove it if the
+        // allocation is later switched to a wildcard IP.
+        return static::hasValidAllocation($server)
+            || GateSubdomain::where('server_id', $server->id)->exists();
+    }
+
+    public static function canCreate(): bool
+    {
+        /** @var Server|null $server */
+        $server = Filament::getTenant();
+
+        return $server !== null
+            && static::canModify($server)
+            && static::hasValidAllocation($server);
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        /** @var Server|null $server */
+        $server = Filament::getTenant();
+
+        return $server !== null && static::canModify($server);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        /** @var Server|null $server */
+        $server = Filament::getTenant();
+
+        return $server !== null && static::canModify($server);
+    }
+
+    private static function canModify(Server $server): bool
+    {
+        return Filament::auth()->user()?->can('allocation.update', $server) ?? false;
+    }
+
+    private static function hasValidAllocation(Server $server): bool
+    {
+        return $server->allocation !== null
+            && !in_array(trim((string) $server->allocation->ip), ['', '0.0.0.0', '::'], true);
     }
 
     public static function getNavigationLabel(): string
@@ -55,9 +104,14 @@ class GateSubdomainResource extends Resource
             TextInput::make('name')
                 ->label(trans('gate-sync::strings.subdomain'))
                 ->required()
+                ->maxLength(63)
                 ->regex('/^[a-z0-9]+$/')
                 ->helperText(trans('gate-sync::strings.subdomain_help'))
-                ->suffix(fn () => config('gate-sync.domain_suffix'))
+                ->suffix(function () {
+                    $suffix = ltrim(trim((string) config('gate-sync.domain_suffix')), '.');
+
+                    return $suffix !== '' ? '.' . $suffix : '';
+                })
                 ->unique(ignoreRecord: true)
                 ->columnSpanFull(),
         ]);
@@ -78,11 +132,14 @@ class GateSubdomainResource extends Resource
                     ->tooltip(trans('gate-sync::strings.copy_tooltip')),
             ])
             ->recordActions([
-                EditAction::make(),
-                DeleteAction::make(),
+                EditAction::make()
+                    ->authorize(fn (GateSubdomain $record) => static::canEdit($record)),
+                DeleteAction::make()
+                    ->authorize(fn (GateSubdomain $record) => static::canDelete($record)),
             ])
             ->toolbarActions([
                 CreateAction::make()
+                    ->authorize(fn () => static::canCreate())
                     ->disabled(fn () => GateSubdomain::where('server_id', Filament::getTenant()->id)->exists())
                     ->action(function (array $data) {
                         /** @var Server $server */

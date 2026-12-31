@@ -5,9 +5,12 @@ namespace ZiadAbdelati\GateSync\Providers;
 use App\Filament\Admin\Resources\Servers\ServerResource;
 use App\Models\Allocation;
 use App\Models\Server;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Throwable;
+use WeakMap;
 use ZiadAbdelati\GateSync\Filament\Admin\Resources\Servers\RelationManagers\GateSubdomainRelationManager;
 use ZiadAbdelati\GateSync\Models\GateSubdomain;
 use ZiadAbdelati\GateSync\Services\GateSyncService;
@@ -27,11 +30,19 @@ class GateSyncPluginProvider extends ServiceProvider
             fn (Server $server) => $server->hasMany(GateSubdomain::class, 'server_id', 'id'),
         );
 
-        // Re-sync when an allocation tied to a server is saved (e.g. its IP/port
-        // changes, or it is (un)assigned to a server).
+        // Re-sync when a server's primary allocation has its IP or port changed.
+        // Secondary allocations and non-routing fields (e.g. notes, ip_alias)
+        // don't affect Gate routes and are skipped.
         Allocation::saved(function (Allocation $allocation) {
-            if ($allocation->server_id !== null) {
-                $this->resyncForServer($allocation->server_id);
+            if ($allocation->server_id === null || !$allocation->wasChanged(['ip', 'port'])) {
+                return;
+            }
+
+            if (
+                $this->hasSubdomain($allocation->server_id)
+                && DB::table('servers')->where('id', $allocation->server_id)->where('allocation_id', $allocation->id)->exists()
+            ) {
+                DB::afterCommit(fn () => $this->sync());
             }
         });
 
@@ -43,26 +54,64 @@ class GateSyncPluginProvider extends ServiceProvider
                 $this->resyncForServer($server->id);
             }
         });
+
+        // Re-sync when a server with a subdomain is deleted. Because
+        // gate_subdomains.server_id uses ON DELETE CASCADE, the database
+        // removes the row directly without firing GateSubdomain::deleted.
+        // We check in `deleting` (while the row still exists) and sync in
+        // `deleted` via afterCommit (once the delete is committed).
+        /** @var WeakMap<Server, bool> $deletingWithSubdomain */
+        $deletingWithSubdomain = new WeakMap();
+
+        Server::deleting(function (Server $server) use ($deletingWithSubdomain) {
+            if ($this->hasSubdomain($server->id)) {
+                $deletingWithSubdomain[$server] = true;
+            }
+        });
+
+        Server::deleted(function (Server $server) use ($deletingWithSubdomain) {
+            if (!isset($deletingWithSubdomain[$server])) {
+                return;
+            }
+
+            unset($deletingWithSubdomain[$server]);
+
+            DB::afterCommit(fn () => $this->sync());
+        });
     }
 
     private function resyncForServer(int $serverId): void
     {
-        // Memoized: the table either exists for the whole worker lifetime or it
-        // doesn't. Avoids a SHOW TABLES query on every server/allocation save.
-        static $tableExists = null;
-        $tableExists ??= Schema::hasTable('gate_subdomains');
-
-        if (!$tableExists) {
+        if (!$this->hasSubdomain($serverId)) {
             return;
         }
 
-        if (!GateSubdomain::where('server_id', $serverId)->exists()) {
-            return;
+        DB::afterCommit(fn () => $this->sync());
+    }
+
+    private function hasSubdomain(int $serverId): bool
+    {
+        if (!$this->tableExists()) {
+            return false;
         }
 
+        return GateSubdomain::where('server_id', $serverId)->exists();
+    }
+
+    private function tableExists(): bool
+    {
+        // Memoized once true: avoids a SHOW TABLES query on every save/delete.
+        static $tableExists = false;
+
+        return $tableExists ?: ($tableExists = Schema::hasTable('gate_subdomains'));
+    }
+
+    private function sync(): void
+    {
         try {
             app(GateSyncService::class)->syncAll();
         } catch (Throwable $e) {
+            Log::error('[gate-sync] sync failed: ' . $e->getMessage());
             report($e);
         }
     }

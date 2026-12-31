@@ -22,7 +22,11 @@ class GateConfigWriterTest extends TestCase
     protected function tearDown(): void
     {
         @unlink($this->path);
-        @unlink($this->path . '.tmp');
+
+        foreach (glob($this->path . '*.tmp') ?: [] as $tmp) {
+            @unlink($tmp);
+        }
+
         @rmdir($this->dir);
     }
 
@@ -93,6 +97,33 @@ class GateConfigWriterTest extends TestCase
     public function test_leaves_no_tmp_file_behind(): void
     {
         (new GateConfigWriter())->write($this->path, []);
-        $this->assertFileDoesNotExist($this->path . '.tmp');
+        $this->assertSame([], glob($this->path . '*.tmp') ?: []);
+    }
+
+    public function test_trims_config_path(): void
+    {
+        (new GateConfigWriter())->write('  ' . $this->path . " \n", [
+            ['host' => 'survival.mc.example.com', 'backend' => '10.0.0.10:25568'],
+        ]);
+
+        $this->assertFileExists($this->path);
+        $config = Yaml::parseFile($this->path);
+        $this->assertCount(1, $config['config']['lite']['routes']);
+    }
+
+    public function test_with_lock_is_reentrant_with_write(): void
+    {
+        $writer = new GateConfigWriter();
+
+        $result = $writer->withLock($this->path, function () use ($writer): string {
+            $writer->write($this->path, [
+                ['host' => 'survival.mc.example.com', 'backend' => '10.0.0.10:25568'],
+            ]);
+
+            return 'ok';
+        });
+
+        $this->assertSame('ok', $result);
+        $this->assertFileExists($this->path);
     }
 }

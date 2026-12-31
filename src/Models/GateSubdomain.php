@@ -5,6 +5,9 @@ namespace ZiadAbdelati\GateSync\Models;
 use App\Models\Server;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 use ZiadAbdelati\GateSync\Services\GateSyncService;
 
 /**
@@ -23,8 +26,8 @@ class GateSubdomain extends Model
 
     protected static function booted(): void
     {
-        static::saved(fn () => self::sync());
-        static::deleted(fn () => self::sync());
+        static::saved(fn () => DB::afterCommit(fn () => self::sync()));
+        static::deleted(fn () => DB::afterCommit(fn () => self::sync()));
     }
 
     /**
@@ -36,8 +39,8 @@ class GateSubdomain extends Model
     {
         try {
             app(GateSyncService::class)->syncAll();
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('[gate-sync] sync failed: ' . $e->getMessage());
+        } catch (Throwable $e) {
+            Log::error('[gate-sync] sync failed: ' . $e->getMessage());
             report($e);
         }
     }
@@ -49,6 +52,8 @@ class GateSubdomain extends Model
 
     public function getFqdnAttribute(): string
     {
-        return $this->name . config('gate-sync.domain_suffix');
+        $suffix = ltrim(trim((string) config('gate-sync.domain_suffix')), '.');
+
+        return $suffix !== '' ? $this->name . '.' . $suffix : $this->name;
     }
 }

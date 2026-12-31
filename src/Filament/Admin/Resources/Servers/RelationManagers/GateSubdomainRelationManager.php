@@ -24,9 +24,14 @@ class GateSubdomainRelationManager extends RelationManager
             TextInput::make('name')
                 ->label(trans('gate-sync::strings.subdomain'))
                 ->required()
+                ->maxLength(63)
                 ->regex('/^[a-z0-9]+$/')
                 ->helperText(trans('gate-sync::strings.subdomain_help'))
-                ->suffix(fn () => config('gate-sync.domain_suffix'))
+                ->suffix(function () {
+                    $suffix = ltrim(trim((string) config('gate-sync.domain_suffix')), '.');
+
+                    return $suffix !== '' ? '.' . $suffix : '';
+                })
                 ->unique(ignoreRecord: true)
                 ->columnSpanFull(),
         ]);

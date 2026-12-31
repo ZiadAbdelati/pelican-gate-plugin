@@ -53,6 +53,7 @@ class GateSyncPlugin implements HasPluginSettings, Plugin
                 ->helperText(trans('gate-sync::strings.domain_suffix_help'))
                 ->placeholder('.mc.example.com')
                 ->required()
+                ->regex('/^\.?[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/i')
                 ->default(fn () => config('gate-sync.domain_suffix')),
             TextInput::make('config_path')
                 ->label(trans('gate-sync::strings.config_path'))
@@ -65,9 +66,13 @@ class GateSyncPlugin implements HasPluginSettings, Plugin
 
     public function saveSettings(array $data): void
     {
+        $suffix = ltrim(trim((string) $data['domain_suffix']), '.');
+        $suffix = $suffix !== '' ? '.' . $suffix : '';
+        $configPath = trim((string) $data['config_path']);
+
         $this->writeToEnvironment([
-            'GATESYNC_DOMAIN_SUFFIX' => $data['domain_suffix'],
-            'GATESYNC_CONFIG_PATH' => $data['config_path'],
+            'GATESYNC_DOMAIN_SUFFIX' => $suffix,
+            'GATESYNC_CONFIG_PATH' => $configPath,
         ]);
 
         // Drop any cached config (bootstrap/cache/config.php) so that LATER
@@ -84,8 +89,8 @@ class GateSyncPlugin implements HasPluginSettings, Plugin
         // Apply at runtime so the immediate resync below uses the new values
         // (the .env write is not reflected in this request's config otherwise).
         config([
-            'gate-sync.domain_suffix' => $data['domain_suffix'],
-            'gate-sync.config_path' => $data['config_path'],
+            'gate-sync.domain_suffix' => $suffix,
+            'gate-sync.config_path' => $configPath,
         ]);
 
         try {
