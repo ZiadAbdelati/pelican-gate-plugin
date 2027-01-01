@@ -6,7 +6,7 @@ The plugin writes Gate's config directly on a shared volume so Gate hot-reloads 
 
 ## Features
 
-- Per-server subdomain field in both the admin server page and the client panel, with no egg changes required.
+- Per-server subdomain field in both the admin server page and the client panel, shown only on servers whose egg matches the configured tags (`minecraft` or `gate` by default).
 - Automatic Gate Lite route sync when a subdomain is changed, a server is deleted, or a server's primary allocation IP or port changes.
 - Only `config.lite.routes` is touched; `bind`, `onlineMode`, `api`, and all other Gate keys stay intact.
 - Locked atomic writes (unique temp file and rename) so Gate never reads a partial file.
@@ -61,6 +61,7 @@ Open Admin → Plugins → Gate Sync → Settings.
 | --- | --- | --- | --- |
 | Domain suffix | `GATESYNC_DOMAIN_SUFFIX` | `.mc.example.com` | Appended to each subdomain to form the route host. |
 | Gate config path | `GATESYNC_CONFIG_PATH` | `/var/lib/gate/config.yml` | Path to Gate's `config.yml` inside the panel container. |
+| Allowed egg tags | `GATESYNC_ALLOWED_EGG_TAGS` | `minecraft,gate` | Only show Gate Subdomain on servers whose egg has at least one matching tag. Leave empty to show on all servers. |
 
 Saving settings rewrites the config immediately and reports any write errors, so you can also use it to force a resync.
 
@@ -69,7 +70,7 @@ Saving settings rewrites the config immediately and reports any write errors, so
 - Admin: open a server in the admin area, then create or edit the entry in the Gate Subdomain panel.
 - Server owner / subuser: open Gate Subdomain in the client panel, enter a subdomain (lowercase letters and numbers, up to 63 characters), and save. Subusers need `allocation.read` to view the address and `allocation.update` to change it.
 
-Servers without a subdomain have no route. Wildcard allocation IPs (`0.0.0.0` and `::`) are skipped, though owners can still view and remove an existing subdomain if a server's allocation later becomes a wildcard.
+Servers without a subdomain have no route. By default, Gate Subdomain only appears on servers whose egg is tagged `minecraft` or `gate` (configurable in plugin settings). Wildcard allocation IPs (`0.0.0.0` and `::`) are skipped, though owners and admins can still view and remove an existing subdomain if a server's egg or allocation later changes.
 
 ## Example Gate base config
 

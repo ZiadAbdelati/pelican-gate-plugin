@@ -16,6 +16,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use ZiadAbdelati\GateSync\Filament\Server\Resources\GateSubdomains\Pages\ListGateSubdomains;
 use ZiadAbdelati\GateSync\Models\GateSubdomain;
+use ZiadAbdelati\GateSync\Support\EggTagMatcher;
 
 class GateSubdomainResource extends Resource
 {
@@ -44,10 +45,10 @@ class GateSubdomainResource extends Resource
             return false;
         }
 
-        // Allow access when the server has a routable allocation, OR when a
-        // subdomain already exists so owners can still view/remove it if the
-        // allocation is later switched to a wildcard IP.
-        return static::hasValidAllocation($server)
+        // Allow access when the server's egg matches the configured tags and
+        // has a routable allocation, OR when a subdomain already exists so
+        // owners can still view/remove it if the egg or allocation changed.
+        return (static::hasAllowedEgg($server) && static::hasValidAllocation($server))
             || GateSubdomain::where('server_id', $server->id)->exists();
     }
 
@@ -58,6 +59,7 @@ class GateSubdomainResource extends Resource
 
         return $server !== null
             && static::canModify($server)
+            && static::hasAllowedEgg($server)
             && static::hasValidAllocation($server);
     }
 
@@ -80,6 +82,16 @@ class GateSubdomainResource extends Resource
     private static function canModify(Server $server): bool
     {
         return Filament::auth()->user()?->can('allocation.update', $server) ?? false;
+    }
+
+    private static function hasAllowedEgg(Server $server): bool
+    {
+        $server->loadMissing('egg');
+
+        return EggTagMatcher::matches(
+            $server->egg?->tags,
+            config('gate-sync.allowed_egg_tags'),
+        );
     }
 
     private static function hasValidAllocation(Server $server): bool

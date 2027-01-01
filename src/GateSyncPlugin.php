@@ -5,12 +5,14 @@ namespace ZiadAbdelati\GateSync;
 use App\Contracts\Plugins\HasPluginSettings;
 use App\Traits\EnvironmentWriterTrait;
 use Filament\Contracts\Plugin;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Panel;
 use Illuminate\Support\Facades\Artisan;
 use Throwable;
 use ZiadAbdelati\GateSync\Services\GateSyncService;
+use ZiadAbdelati\GateSync\Support\EggTagMatcher;
 
 class GateSyncPlugin implements HasPluginSettings, Plugin
 {
@@ -42,6 +44,7 @@ class GateSyncPlugin implements HasPluginSettings, Plugin
         return [
             'domain_suffix' => config('gate-sync.domain_suffix'),
             'config_path' => config('gate-sync.config_path'),
+            'allowed_egg_tags' => EggTagMatcher::parseAllowedTags(config('gate-sync.allowed_egg_tags')),
         ];
     }
 
@@ -61,6 +64,18 @@ class GateSyncPlugin implements HasPluginSettings, Plugin
                 ->placeholder('/data/config.yml')
                 ->required()
                 ->default(fn () => config('gate-sync.config_path')),
+            TagsInput::make('allowed_egg_tags')
+                ->label(trans('gate-sync::strings.allowed_egg_tags'))
+                ->helperText(trans('gate-sync::strings.allowed_egg_tags_help'))
+                ->placeholder(trans('gate-sync::strings.allowed_egg_tags_placeholder'))
+                ->splitKeys(['Tab', ','])
+                ->nestedRecursiveRules([
+                    'string',
+                    'max:64',
+                    'regex:/^[^"\'\\\\\x00-\x1F\x7F]+$/',
+                    'not_regex:/\$\{/',
+                ])
+                ->default(fn () => EggTagMatcher::parseAllowedTags(config('gate-sync.allowed_egg_tags'))),
         ];
     }
 
@@ -69,10 +84,12 @@ class GateSyncPlugin implements HasPluginSettings, Plugin
         $suffix = ltrim(trim((string) $data['domain_suffix']), '.');
         $suffix = $suffix !== '' ? '.' . $suffix : '';
         $configPath = trim((string) $data['config_path']);
+        $allowedEggTags = EggTagMatcher::serializeTags($data['allowed_egg_tags'] ?? []);
 
         $this->writeToEnvironment([
             'GATESYNC_DOMAIN_SUFFIX' => $suffix,
             'GATESYNC_CONFIG_PATH' => $configPath,
+            'GATESYNC_ALLOWED_EGG_TAGS' => $allowedEggTags,
         ]);
 
         // Drop any cached config (bootstrap/cache/config.php) so that LATER
@@ -91,6 +108,7 @@ class GateSyncPlugin implements HasPluginSettings, Plugin
         config([
             'gate-sync.domain_suffix' => $suffix,
             'gate-sync.config_path' => $configPath,
+            'gate-sync.allowed_egg_tags' => $allowedEggTags,
         ]);
 
         try {
