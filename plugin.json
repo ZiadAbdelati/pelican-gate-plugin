@@ -2,7 +2,7 @@
     "id": "gate-sync",
     "name": "Gate Sync",
     "author": "Ziad Abdelati",
-    "version": "1.0.5",
+    "version": "1.0.6",
     "description": "Maps a per-server subdomain to a Minekube Gate Lite route and keeps Gate's config.yml in sync.",
     "category": "plugin",
     "url": "https://github.com/ZiadAbdelati/pelican-gate-plugin",
