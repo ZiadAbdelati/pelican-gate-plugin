@@ -8,6 +8,7 @@ The plugin writes Gate's config directly on a shared volume so Gate hot-reloads 
 
 - Per-server subdomain field in both the admin server page and the client panel, shown only on servers whose egg matches the configured tags (`minecraft` or `gate` by default).
 - Automatic Gate Lite route sync when a subdomain is changed, a server is deleted, or a server's primary allocation IP or port changes.
+- Syncs the server's primary allocation display address (`ip_alias` and `show_port`) so Pelican's Console and Server List show the Gate subdomain without a port suffix, and restores the original alias if the subdomain, primary allocation, or server is removed.
 - Only `config.lite.routes` is touched; `bind`, `onlineMode`, `api`, and all other Gate keys stay intact.
 - Locked atomic writes (unique temp file and rename) so Gate never reads a partial file.
 - One globally unique subdomain per server (`a–z`, `0–9`, max 63 characters).

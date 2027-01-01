@@ -13,6 +13,7 @@ use Throwable;
 use WeakMap;
 use ZiadAbdelati\GateSync\Filament\Admin\Resources\Servers\RelationManagers\GateSubdomainRelationManager;
 use ZiadAbdelati\GateSync\Models\GateSubdomain;
+use ZiadAbdelati\GateSync\Services\AllocationDisplayService;
 use ZiadAbdelati\GateSync\Services\GateSyncService;
 
 class GateSyncPluginProvider extends ServiceProvider
@@ -58,14 +59,23 @@ class GateSyncPluginProvider extends ServiceProvider
         // Re-sync when a server with a subdomain is deleted. Because
         // gate_subdomains.server_id uses ON DELETE CASCADE, the database
         // removes the row directly without firing GateSubdomain::deleted.
-        // We check in `deleting` (while the row still exists) and sync in
+        // We snapshot the row in `deleting` (while it still exists), then
+        // restore its original allocation display fields and resync Gate in
         // `deleted` via afterCommit (once the delete is committed).
-        /** @var WeakMap<Server, bool> $deletingWithSubdomain */
+        /** @var WeakMap<Server, array{allocation_id: ?int, ip_alias: ?string, show_port: ?bool}> $deletingWithSubdomain */
         $deletingWithSubdomain = new WeakMap();
 
         Server::deleting(function (Server $server) use ($deletingWithSubdomain) {
-            if ($this->hasSubdomain($server->id)) {
-                $deletingWithSubdomain[$server] = true;
+            if (!$this->hasSubdomain($server->id)) {
+                return;
+            }
+
+            try {
+                $deletingWithSubdomain[$server] = app(AllocationDisplayService::class)->snapshotForServer($server->id);
+            } catch (Throwable $e) {
+                $deletingWithSubdomain[$server] = ['allocation_id' => null, 'ip_alias' => null, 'show_port' => null];
+                Log::error('[gate-sync] failed to snapshot allocation display state: ' . $e->getMessage());
+                report($e);
             }
         });
 
@@ -74,9 +84,25 @@ class GateSyncPluginProvider extends ServiceProvider
                 return;
             }
 
+            $snapshot = $deletingWithSubdomain[$server];
             unset($deletingWithSubdomain[$server]);
 
-            DB::afterCommit(fn () => $this->sync());
+            DB::afterCommit(function () use ($snapshot) {
+                if ($snapshot['allocation_id'] !== null) {
+                    try {
+                        app(AllocationDisplayService::class)->restoreAllocation(
+                            $snapshot['allocation_id'],
+                            $snapshot['ip_alias'],
+                            $snapshot['show_port'],
+                        );
+                    } catch (Throwable $e) {
+                        Log::error('[gate-sync] failed to restore allocation display address: ' . $e->getMessage());
+                        report($e);
+                    }
+                }
+
+                $this->sync();
+            });
         });
     }
 

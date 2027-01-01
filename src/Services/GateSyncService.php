@@ -4,12 +4,16 @@ namespace ZiadAbdelati\GateSync\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 use ZiadAbdelati\GateSync\Support\GateConfigWriter;
 use ZiadAbdelati\GateSync\Support\GateRoute;
 
 class GateSyncService
 {
-    public function __construct(private GateConfigWriter $writer) {}
+    public function __construct(
+        private GateConfigWriter $writer,
+        private ?AllocationDisplayService $allocationDisplay = null,
+    ) {}
 
     /**
      * Regenerate the entire Gate Lite routes block from all stored subdomains
@@ -61,6 +65,13 @@ class GateSyncService
             }
 
             $this->writer->write($path, $routes);
+
+            try {
+                ($this->allocationDisplay ?? app(AllocationDisplayService::class))->syncAll($suffix);
+            } catch (Throwable $e) {
+                Log::error('[gate-sync] failed to sync allocation display addresses: ' . $e->getMessage());
+                report($e);
+            }
 
             $summary = [
                 'path' => $path,
